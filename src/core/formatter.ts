@@ -469,7 +469,10 @@ export class CoreFormatter {
 
         let i = anchor - 1;
         while (i >= start) {
-            if (document.languageId === 'markdown' && resolveEffectiveLanguageId(document, i) !== effectiveLang) {
+            if (
+                (document.languageId === 'markdown' || document.languageId === 'php') &&
+                resolveEffectiveLanguageId(document, i) !== effectiveLang
+            ) {
                 break;
             }
             const token = this.tokenize(document, config, i, compiledRules);
@@ -494,7 +497,10 @@ export class CoreFormatter {
 
         i = anchor + 1;
         while (i <= end) {
-            if (document.languageId === 'markdown' && resolveEffectiveLanguageId(document, i) !== effectiveLang) {
+            if (
+                (document.languageId === 'markdown' || document.languageId === 'php') &&
+                resolveEffectiveLanguageId(document, i) !== effectiveLang
+            ) {
                 break;
             }
             const token = this.tokenize(document, config, i, compiledRules);

@@ -5,6 +5,7 @@ export interface CompiledLanguageRules {
     readonly lineComments: readonly string[];
     readonly blockComments: readonly BlockComment[];
     readonly operators: readonly OperatorRule[];
+    readonly wordPatterns: readonly RegExp[];
 }
 
 const BASE_OPERATORS: readonly OperatorRule[] = [
@@ -60,6 +61,29 @@ const LATEX_OPERATORS: readonly OperatorRule[] = [
     { text: '&', type: TokenType.Assignment },
 ];
 
+const MARKUP_OPERATORS: readonly OperatorRule[] = [
+    // Avoid splitting colons in HTML/XML/XAML markup
+    { text: ':', type: TokenType.Word },
+];
+
+const HTML_OPERATORS: readonly OperatorRule[] = [
+    // Avoid mangling HTML attributes (e.g. <input type="text">) on default align (#79)
+    { text: ':', type: TokenType.Word },
+    { text: '=', type: TokenType.Word },
+];
+
+const URL_WORD_PATTERN = /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'`<>()[\]{}]+/y;
+const CSS_NESTED_PSEUDO_PATTERN = /&:[a-zA-Z_-][a-zA-Z0-9_-]*/y;
+const XML_NS_PREFIX_PATTERN = /[A-Za-z_][\w.-]*:[A-Za-z_][\w.-]*/y;
+
+const LANGUAGE_WORD_PATTERNS: Record<string, readonly RegExp[]> = {
+    css: [CSS_NESTED_PSEUDO_PATTERN],
+    scss: [CSS_NESTED_PSEUDO_PATTERN],
+    less: [CSS_NESTED_PSEUDO_PATTERN],
+    xml: [XML_NS_PREFIX_PATTERN],
+    xaml: [XML_NS_PREFIX_PATTERN],
+};
+
 export const DEFAULT_LANGUAGE_CONFIGS: { [languageId: string]: LanguageSyntaxConfig } = {
     bash: { lineComments: ['#'], blockComments: [] },
     c: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
@@ -73,7 +97,7 @@ export const DEFAULT_LANGUAGE_CONFIGS: { [languageId: string]: LanguageSyntaxCon
     gdscript: { lineComments: ['#'], blockComments: [] },
     go: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
     haskell: { lineComments: ['--'], blockComments: [{ start: '{-', end: '-}' }] },
-    html: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }] },
+    html: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }], operators: [...HTML_OPERATORS] },
     ini: { lineComments: ['#', ';'], blockComments: [] },
     java: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
     javascript: {
@@ -135,7 +159,8 @@ export const DEFAULT_LANGUAGE_CONFIGS: { [languageId: string]: LanguageSyntaxCon
         operators: [...HDL_OPERATORS],
     },
     vim: { lineComments: ['"'], blockComments: [] },
-    xml: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }] },
+    xaml: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }], operators: [...MARKUP_OPERATORS] },
+    xml: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }], operators: [...MARKUP_OPERATORS] },
     yaml: { lineComments: ['#'], blockComments: [] },
     zsh: { lineComments: ['#'], blockComments: [] },
 };
@@ -171,6 +196,14 @@ const FENCE_RE = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_+#.-]*)/;
  * return the normalized language ID of that code block; otherwise return `document.languageId`.
  */
 export function resolveEffectiveLanguageId(document: TextDocumentLike, line: number): string {
+    if (document.languageId === 'php') {
+        const text = document.lineAt(line).text.trim();
+        if (text.startsWith('<') && !text.startsWith('<?')) {
+            return 'html';
+        }
+        return 'php';
+    }
+
     if (document.languageId !== 'markdown') {
         return document.languageId;
     }
@@ -237,11 +270,14 @@ export function compileLanguageRules(languageId: string, config: ConfigProvider)
     }
 
     const operators = Array.from(opMap.values()).sort((a, b) => b.text.length - a.text.length);
+    const extraWordPatterns = LANGUAGE_WORD_PATTERNS[languageId] ?? [];
+    const wordPatterns = [URL_WORD_PATTERN, ...extraWordPatterns];
 
     return {
         languageId,
         lineComments,
         blockComments,
         operators,
+        wordPatterns,
     };
 }
