@@ -18,7 +18,7 @@ jobs:
         os:
           - ubuntu-latest
         node:
-          - 18
+          - 20
     outputs:
       vsixPath: ${{ steps.packageExtension.outputs.vsixPath }}
     steps:
@@ -33,6 +33,9 @@ jobs:
 
       - name: Compile Sources
         run: npm run compile
+
+      - name: Run unit tests
+        run: npm run test:unit
 
       - name: Run tests
         run: xvfb-run -a npm run test
@@ -61,10 +64,10 @@ jobs:
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
-      - name: Install Node v18
+      - name: Install Node v20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
       - name: Install Dependencies
         run: npm install
       - name: Publish to Open VSX Registry
