@@ -71,11 +71,33 @@ function matchOperator(rules: CompiledLanguageRules, text: string, pos: number):
     return null;
 }
 
+const CSS_PSEUDO_SELECTOR_RE = /:[a-zA-Z_-][a-zA-Z0-9_-]*/y;
+const CSS_LANGS = new Set(['css', 'scss', 'less']);
+
+function matchWordPattern(rules: CompiledLanguageRules, text: string, pos: number, isCssSelectorLine: boolean): string | null {
+    for (const pattern of rules.wordPatterns) {
+        pattern.lastIndex = pos;
+        const match = pattern.exec(text);
+        if (match && match[0].length > 0) {
+            return match[0];
+        }
+    }
+    if (isCssSelectorLine) {
+        CSS_PSEUDO_SELECTOR_RE.lastIndex = pos;
+        const match = CSS_PSEUDO_SELECTOR_RE.exec(text);
+        if (match && match[0].length > 0) {
+            return match[0];
+        }
+    }
+    return null;
+}
+
 /**
  * Tokenize a single line using pre-compiled, longest-match-first language rules.
  */
 export function tokenizeLine(textline: TextLineLike, rules: CompiledLanguageRules): LineInfo {
     const text = textline.text;
+    const isCssSelectorLine = CSS_LANGS.has(rules.languageId) && text.trimEnd().endsWith('{');
     const lt: LineInfo = {
         line: textline,
         sgfntTokenType: TokenType.Invalid,
@@ -174,7 +196,15 @@ export function tokenizeLine(textline: TextLineLike, rules: CompiledLanguageRule
             continue;
         }
 
-        // 7. Table-driven longest-match operators
+        // 7. Context-aware protected word patterns (URLs, CSS pseudo-selectors, XML/XAML namespaces)
+        const protectedWord = matchWordPattern(rules, text, pos, isCssSelectorLine);
+        if (protectedWord) {
+            pushToken(TokenType.Word, protectedWord);
+            pos += protectedWord.length;
+            continue;
+        }
+
+        // 8. Table-driven longest-match operators
         const opMatch = matchOperator(rules, text, pos);
         if (opMatch) {
             pushToken(opMatch.type, opMatch.text);
@@ -182,7 +212,7 @@ export function tokenizeLine(textline: TextLineLike, rules: CompiledLanguageRule
             continue;
         }
 
-        // 8. Default word character
+        // 9. Default word character
         pushToken(TokenType.Word, char);
         ++pos;
     }
