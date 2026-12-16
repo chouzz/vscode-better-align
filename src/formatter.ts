@@ -35,7 +35,7 @@ export class Formatter {
     private readonly _core = new CoreFormatter();
     protected editor: vscode.TextEditor;
 
-    public process(editor: vscode.TextEditor): void {
+    public process(editor: vscode.TextEditor): Thenable<boolean> {
         this.editor = editor;
 
         const ranges = this.getLineRanges(editor);
@@ -45,22 +45,34 @@ export class Formatter {
             formatted.push(this.format(range));
         }
 
-        editor.edit((editBuilder) => {
-            for (let i = 0; i < ranges.length; ++i) {
-                const infos = ranges[i].infos;
-                const lastline = infos[infos.length - 1].line;
-                const location = new vscode.Range(
-                    infos[0].line.lineNumber,
-                    0,
-                    lastline.lineNumber,
-                    lastline.text.length,
-                );
-                const eol = editor.document.eol === vscode.EndOfLine.LF ? '\n' : '\r\n';
-                const replaced = formatted[i].join(eol);
-                if (editor.document.getText(location) === replaced) {
-                    continue;
-                }
-                editBuilder.replace(location, replaced);
+        const edits: Array<{ location: vscode.Range; replaced: string }> = [];
+        for (let i = 0; i < ranges.length; ++i) {
+            const infos = ranges[i].infos;
+            if (!infos.length || !formatted[i].length) {
+                continue;
+            }
+            const lastline = infos[infos.length - 1].line;
+            const location = new vscode.Range(
+                infos[0].line.lineNumber,
+                0,
+                lastline.lineNumber,
+                lastline.text.length,
+            );
+            const eol = editor.document.eol === vscode.EndOfLine.LF ? '\n' : '\r\n';
+            const replaced = formatted[i].join(eol);
+            if (editor.document.getText(location) === replaced) {
+                continue;
+            }
+            edits.push({ location, replaced });
+        }
+
+        if (edits.length === 0) {
+            return Promise.resolve(false);
+        }
+
+        return editor.edit((editBuilder) => {
+            for (const edit of edits) {
+                editBuilder.replace(edit.location, edit.replaced);
             }
         });
     }
