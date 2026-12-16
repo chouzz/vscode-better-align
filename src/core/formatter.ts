@@ -341,10 +341,10 @@ export class CoreFormatter {
 
     public format(range: LineRange, config: ConfigProvider): string[] {
         // 0. Remove indentation and trailing whitespace
-        let indentation = '';
+        const indentBase = config.get<string>('indentBase', 'firstline');
         let anchorLine = range.infos[0];
 
-        if (config.get<string>('indentBase', 'firstline') === 'activeline') {
+        if (indentBase === 'activeline') {
             for (const info of range.infos) {
                 if (info.line.lineNumber === range.anchor) {
                     anchorLine = info;
@@ -356,26 +356,39 @@ export class CoreFormatter {
             return [];
         }
 
-        let firstNonSpaceCharIndex = 0;
-        let min = Infinity;
-        let whiteSpaceType = ' ';
+        const anchorIndent =
+            anchorLine.tokens[0].type === TokenType.Whitespace ? anchorLine.tokens[0].text : '';
+
+        let minIndentLen = Infinity;
+        let minIndentText = '';
         for (const info of range.infos) {
             if (!info.tokens.length) {
                 continue;
             }
-            firstNonSpaceCharIndex = info.line.text.search(/\S/);
-            if (firstNonSpaceCharIndex >= 0) {
-                min = Math.min(min, firstNonSpaceCharIndex);
+            const leadingWs = info.tokens[0].type === TokenType.Whitespace ? info.tokens[0].text : '';
+            const firstNonSpaceCharIndex = info.line.text.search(/\S/);
+            if (firstNonSpaceCharIndex >= 0 && leadingWs.length < minIndentLen) {
+                minIndentLen = leadingWs.length;
+                minIndentText = leadingWs;
             }
             if (info.tokens[0].type === TokenType.Whitespace) {
-                whiteSpaceType = info.tokens[0].text[0] ?? ' ';
                 info.tokens.shift();
             }
             if (info.tokens.length > 1 && info.tokens[info.tokens.length - 1].type === TokenType.Whitespace) {
                 info.tokens.pop();
             }
         }
-        indentation = Number.isFinite(min) && min > 0 ? whiteSpaceType.repeat(min) : '';
+
+        const indentation =
+            indentBase === 'activeline' || indentBase === 'dontchange' ? anchorIndent : minIndentText;
+
+        // Pure standalone comment block: align all comment lines to base indentation (idempotent)
+        const isPureCommentBlock =
+            range.infos.length > 0 &&
+            range.infos.every((info) => info.tokens.length === 1 && info.tokens[0].type === TokenType.Comment);
+        if (isPureCommentBlock) {
+            return range.infos.map((info) => indentation + info.tokens[0].text);
+        }
 
         // 1. Special treatment for Word-Word-Operator (e.g. var abc = )
         let firstWordLength = 0;

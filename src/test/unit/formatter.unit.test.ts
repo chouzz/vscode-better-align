@@ -62,11 +62,11 @@ describe('CoreFormatter Unit Test Suite', () => {
     it('should format comment', () => {
         const actual = alignLines(testcaseLines, 0);
         const expected = [
-            '      // Only some comments',
-            '      // Only some comments',
-            '      // Only some comments',
-            '      // Only some comments',
-            '      // Only some comments',
+            '    // Only some comments',
+            '    // Only some comments',
+            '    // Only some comments',
+            '    // Only some comments',
+            '    // Only some comments',
         ];
         assert.deepStrictEqual(actual, expected);
     });
