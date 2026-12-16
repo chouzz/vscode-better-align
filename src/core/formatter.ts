@@ -75,8 +75,11 @@ export const DEFAULT_SURROUND_SPACE: Record<string, any> = {
     from: [1, 1],
 };
 
-function whitespace(count: number): string {
-    return new Array(count + 1).join(' ');
+export function whitespace(count: number): string {
+    if (!Number.isFinite(count) || count <= 0) {
+        return '';
+    }
+    return ' '.repeat(Math.floor(count));
 }
 
 export class CoreFormatter {
@@ -357,8 +360,13 @@ export class CoreFormatter {
         let min = Infinity;
         let whiteSpaceType = ' ';
         for (const info of range.infos) {
+            if (!info.tokens.length) {
+                continue;
+            }
             firstNonSpaceCharIndex = info.line.text.search(/\S/);
-            min = Math.min(min, firstNonSpaceCharIndex);
+            if (firstNonSpaceCharIndex >= 0) {
+                min = Math.min(min, firstNonSpaceCharIndex);
+            }
             if (info.tokens[0].type === TokenType.Whitespace) {
                 whiteSpaceType = info.tokens[0].text[0] ?? ' ';
                 info.tokens.shift();
@@ -367,7 +375,7 @@ export class CoreFormatter {
                 info.tokens.pop();
             }
         }
-        indentation = whiteSpaceType.repeat(min);
+        indentation = Number.isFinite(min) && min > 0 ? whiteSpaceType.repeat(min) : '';
 
         // 1. Special treatment for Word-Word-Operator (e.g. var abc = )
         let firstWordLength = 0;
