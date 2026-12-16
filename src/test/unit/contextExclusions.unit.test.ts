@@ -73,6 +73,30 @@ describe('Context-Aware Exclusion Rules Unit Tests', () => {
         assert.deepStrictEqual(inputLine, ['            <input type="text" name="" />']);
     });
 
+    it('still aligns JS/CSS inside <script> and <style> blocks in HTML files', () => {
+        const scriptLines = [
+            '<script>',
+            '  const a = 1;',
+            '  const longer = 2;',
+            '</script>',
+        ];
+        assert.deepStrictEqual(alignLines(scriptLines, 1, 'html'), [
+            '  const a      = 1;',
+            '  const longer = 2;',
+        ]);
+
+        const styleLines = [
+            '<style>',
+            '  color: red;',
+            '  background-color: blue;',
+            '</style>',
+        ];
+        assert.deepStrictEqual(alignLines(styleLines, 1, 'html'), [
+            '  color           : red;',
+            '  background-color: blue;',
+        ]);
+    });
+
     it('aligns React TSX import from statements (#151)', () => {
         const input = [
             "import { canAddMessage, getMessage, getOwnMessage } from '../utils/API_Msg';",
