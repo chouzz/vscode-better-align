@@ -181,9 +181,9 @@ suite('Formatter Test Suite', () => {
         const ranges = formatter.getLineRanges(editor);
         const actual = formatter.format(ranges[0]);
         const expect = [
-            '    click_type : string|number,   // a',
+            '    click_type : string|number,  // a',
             '    page_type ?: string,',
-            '    card_type ?: string,          //c',
+            '    card_type ?: string,         //c',
         ];
         assert.deepEqual(actual, expect);
     });

@@ -92,6 +92,16 @@
           "default": false,
           "description": "Auto align current text near the cursor after type enter in editor"
         },
+        "betterAlign.alignFirstWord": {
+          "type": "boolean",
+          "default": true,
+          "description": "Align the second word when aligning simple two-word declarations (e.g. 'var abc = 1' with 'def = 2'). Set to false to keep left-hand sides left-aligned."
+        },
+        "betterAlign.alignComma": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also align inline commas as secondary alignment columns when aligning operators."
+        },
         "betterAlign.languageConfigs": {
           "type": "object",
           "default": {},
