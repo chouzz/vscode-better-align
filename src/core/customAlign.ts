@@ -2,7 +2,7 @@ import { DEFAULT_SURROUND_SPACE, whitespace } from './formatter';
 import { compileLanguageRules, resolveEffectiveLanguageId } from './languageRules';
 import { tokenizeLine } from './tokenizer';
 import { ConfigProvider, LineReplacement, SelectionLike, TextDocumentLike, TokenType } from './types';
-import { displayWidth } from './width';
+import { displayWidth, snapToTabStop } from './width';
 
 export interface CustomAlignOptions {
     isRegex?: boolean;
@@ -266,6 +266,9 @@ export function computeCommentsOnlyReplacements(
 ): LineReplacement[] {
     const surroundSpace = config.get<Record<string, any>>('surroundSpace', DEFAULT_SURROUND_SPACE);
     const commentGap = Math.max(0, Number(surroundSpace['comment'] ?? DEFAULT_SURROUND_SPACE['comment']));
+    const commentColumn = config.get<number>('commentColumn', 0);
+    const alignToTabStop = config.get<boolean>('alignToTabStop', false);
+    const tabSize = config.get<number>('tabSize', 4);
     const replacements: LineReplacement[] = [];
 
     const splitTrailingComment = (lineNum: number): { code: string; comment: string | null } => {
@@ -326,7 +329,7 @@ export function computeCommentsOnlyReplacements(
             const res = splitTrailingComment(i);
             parsed.push({ ...res, original: document.lineAt(i).text });
             if (res.comment) {
-                maxCodeWidth = Math.max(maxCodeWidth, displayWidth(res.code));
+                maxCodeWidth = Math.max(maxCodeWidth, displayWidth(res.code, tabSize));
             }
         }
 
@@ -334,11 +337,16 @@ export function computeCommentsOnlyReplacements(
             continue;
         }
 
+        let targetCol = Math.max(maxCodeWidth + commentGap, commentColumn > 0 ? commentColumn : 0);
+        if (alignToTabStop) {
+            targetCol = snapToTabStop(targetCol, tabSize);
+        }
+
         const aligned = parsed.map((p) => {
             if (!p.comment) {
                 return p.original;
             }
-            const pad = maxCodeWidth - displayWidth(p.code) + commentGap;
+            const pad = targetCol - displayWidth(p.code, tabSize);
             return p.code + whitespace(pad) + p.comment;
         });
 

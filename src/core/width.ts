@@ -61,3 +61,14 @@ export function displayWidth(text: string, tabSize = 4): number {
     }
     return width;
 }
+
+/**
+ * Snap a 0-based visual column up to the nearest tab stop (multiple of tabSize).
+ */
+export function snapToTabStop(column: number, tabSize = 4): number {
+    const step = tabSize > 0 ? tabSize : 4;
+    if (column <= 0) {
+        return 0;
+    }
+    return Math.ceil(column / step) * step;
+}
