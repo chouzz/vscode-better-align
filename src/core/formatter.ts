@@ -1,4 +1,13 @@
 import {
+    CompiledLanguageRules,
+    compileLanguageRules,
+    DEFAULT_LANGUAGE_CONFIGS,
+    FALLBACK_CONFIG,
+    getLanguageSyntaxConfig,
+    resolveEffectiveLanguageId,
+} from './languageRules';
+import { tokenizeLine } from './tokenizer';
+import {
     ConfigProvider,
     LanguageSyntaxConfig,
     LineInfo,
@@ -10,63 +19,9 @@ import {
 } from './types';
 import { displayWidth } from './width';
 
+export { DEFAULT_LANGUAGE_CONFIGS, FALLBACK_CONFIG };
+
 const REG_WS = /\s/;
-const BRACKET_PAIR: Record<string, string> = {
-    '{': '}',
-    '[': ']',
-    '(': ')',
-};
-
-// Default language syntax configurations
-export const DEFAULT_LANGUAGE_CONFIGS: { [languageId: string]: LanguageSyntaxConfig } = {
-    bash: { lineComments: ['#'], blockComments: [] },
-    c: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    clojure: { lineComments: [';'], blockComments: [] },
-    cpp: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    csharp: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    css: { lineComments: [], blockComments: [{ start: '/*', end: '*/' }] },
-    dockerfile: { lineComments: ['#'], blockComments: [] },
-    elm: { lineComments: ['--'], blockComments: [{ start: '{-', end: '-}' }] },
-    fish: { lineComments: ['#'], blockComments: [] },
-    go: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    haskell: { lineComments: ['--'], blockComments: [{ start: '{-', end: '-}' }] },
-    html: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }] },
-    ini: { lineComments: ['#', ';'], blockComments: [] },
-    java: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    javascript: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    julia: { lineComments: ['#'], blockComments: [{ start: '#=', end: '=#' }] },
-    kotlin: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    less: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    lisp: { lineComments: [';'], blockComments: [] },
-    lua: { lineComments: ['--'], blockComments: [{ start: '--[[', end: ']]' }] },
-    makefile: { lineComments: ['#'], blockComments: [] },
-    matlab: { lineComments: ['%'], blockComments: [{ start: '%{', end: '%}' }] },
-    perl: { lineComments: ['#'], blockComments: [] },
-    php: { lineComments: ['//', '#'], blockComments: [{ start: '/*', end: '*/' }] },
-    powershell: { lineComments: ['#'], blockComments: [] },
-    python: { lineComments: ['#'], blockComments: [] },
-    r: { lineComments: ['#'], blockComments: [] },
-    ruby: { lineComments: ['#'], blockComments: [] },
-    rust: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    scala: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    scheme: { lineComments: [';'], blockComments: [] },
-    scss: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    shellscript: { lineComments: ['#'], blockComments: [] },
-    sql: { lineComments: ['--'], blockComments: [{ start: '/*', end: '*/' }] },
-    swift: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    toml: { lineComments: ['#'], blockComments: [] },
-    typescript: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
-    vim: { lineComments: ['"'], blockComments: [] },
-    xml: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }] },
-    yaml: { lineComments: ['#'], blockComments: [] },
-    zsh: { lineComments: ['#'], blockComments: [] },
-};
-
-// Fallback configuration for unknown languages
-export const FALLBACK_CONFIG: LanguageSyntaxConfig = {
-    lineComments: ['//'],
-    blockComments: [{ start: '/*', end: '*/' }],
-};
 
 export const DEFAULT_SURROUND_SPACE: Record<string, any> = {
     colon: [0, 1],
@@ -147,197 +102,17 @@ export class CoreFormatter {
     }
 
     public getLanguageConfig(languageId: string, config: ConfigProvider): LanguageSyntaxConfig {
-        const userLanguageConfigs = config.get<{ [key: string]: LanguageSyntaxConfig }>('languageConfigs', {});
-
-        if (userLanguageConfigs[languageId]) {
-            return userLanguageConfigs[languageId];
-        }
-
-        if (DEFAULT_LANGUAGE_CONFIGS[languageId]) {
-            return DEFAULT_LANGUAGE_CONFIGS[languageId];
-        }
-
-        return FALLBACK_CONFIG;
+        return getLanguageSyntaxConfig(languageId, config);
     }
 
-    public tokenize(document: TextDocumentLike, config: ConfigProvider, line: number): LineInfo {
-        const textline = document.lineAt(line);
-        const text = textline.text;
-        let pos = 0;
-        const lt: LineInfo = {
-            line: textline,
-            sgfntTokenType: TokenType.Invalid,
-            sgfntTokens: [],
-            tokens: [],
-        };
-
-        let lastTokenType = TokenType.Invalid;
-        let tokenStartPos = -1;
-
-        while (pos < text.length) {
-            const char = text.charAt(pos);
-            const next = text.charAt(pos + 1);
-            const third = text.charAt(pos + 2);
-
-            let currTokenType: TokenType;
-            let nextSeek = 1;
-
-            // Tokens order are important
-            if (char.match(REG_WS)) {
-                currTokenType = TokenType.Whitespace;
-            } else if (char === '"' || char === "'" || char === '`') {
-                currTokenType = TokenType.String;
-            } else if (char === '{' || char === '(' || char === '[') {
-                currTokenType = TokenType.Block;
-            } else if (char === '}' || char === ')' || char === ']') {
-                currTokenType = TokenType.EndOfBlock;
-            } else if (this.isCommentStart(document.languageId, config, text, pos)) {
-                currTokenType = TokenType.Comment;
-            } else if (char === ',') {
-                if (lt.tokens.length === 0 || (lt.tokens.length === 1 && lt.tokens[0].type === TokenType.Whitespace)) {
-                    currTokenType = TokenType.CommaAsWord; // Comma-first style
-                } else {
-                    currTokenType = TokenType.Comma;
-                }
-            } else if (char === '<' && next === '=' && third === '>') {
-                currTokenType = TokenType.Spaceship;
-                nextSeek = 3;
-            } else if (char === '<' && next === '?' && third === '=') {
-                currTokenType = TokenType.PHPShortEcho;
-                nextSeek = 3;
-            } else if (char === '=' && next === '>') {
-                currTokenType = TokenType.Arrow;
-                nextSeek = 2;
-            } else if (
-                (char === '+' ||
-                    char === '-' ||
-                    char === '*' ||
-                    char === '/' ||
-                    char === '%' ||
-                    char === '~' ||
-                    char === '|' ||
-                    char === '^' ||
-                    char === '.' ||
-                    char === ':' ||
-                    char === '!' ||
-                    char === '&' ||
-                    char === '=') &&
-                next === '='
-            ) {
-                currTokenType = TokenType.Assignment;
-                nextSeek = third === '=' ? 3 : 2;
-            } else if (char === '=' && next !== '=') {
-                currTokenType = TokenType.Assignment;
-            } else if (char === ':' && next === ':') {
-                currTokenType = TokenType.Word;
-                nextSeek = 2;
-            } else if ((char === ':' && next !== ':') || (char === '?' && next === ':')) {
-                currTokenType = TokenType.Colon;
-            } else {
-                currTokenType = TokenType.Word;
-            }
-
-            if (currTokenType !== lastTokenType) {
-                if (tokenStartPos !== -1) {
-                    lt.tokens.push({
-                        type: lastTokenType,
-                        text: textline.text.substring(tokenStartPos, pos),
-                    });
-                }
-
-                lastTokenType = currTokenType;
-                tokenStartPos = pos;
-
-                if (
-                    lastTokenType === TokenType.Assignment ||
-                    lastTokenType === TokenType.Colon ||
-                    lastTokenType === TokenType.Arrow ||
-                    lastTokenType === TokenType.Comment
-                ) {
-                    if (!lt.sgfntTokens.includes(lastTokenType)) {
-                        lt.sgfntTokens.push(lastTokenType);
-                    }
-                }
-            }
-
-            // Skip to end of string
-            if (currTokenType === TokenType.String) {
-                ++pos;
-                while (pos < text.length) {
-                    const quote = text.charAt(pos);
-                    if (quote === char && text.charAt(pos - 1) !== '\\') {
-                        break;
-                    }
-                    ++pos;
-                }
-                if (pos >= text.length) {
-                    lastTokenType = TokenType.PartialString;
-                }
-            }
-
-            // Skip to end of block
-            if (currTokenType === TokenType.Block) {
-                ++pos;
-                let bracketCount = 1;
-                while (pos < text.length) {
-                    const bracket = text.charAt(pos);
-                    if (bracket === char) {
-                        ++bracketCount;
-                    } else if (bracket === BRACKET_PAIR[char] && text.charAt(pos - 1) !== '\\') {
-                        if (bracketCount === 1) {
-                            break;
-                        } else {
-                            --bracketCount;
-                        }
-                    }
-                    ++pos;
-                }
-                if (pos >= text.length) {
-                    lastTokenType = TokenType.PartialBlock;
-                }
-            }
-
-            // Handle comment consumption
-            if (currTokenType === TokenType.Comment) {
-                const commentResult = this.consumeComment(document.languageId, config, text, pos);
-                pos = commentResult.endPos;
-                if (commentResult.isPartial) {
-                    lastTokenType = TokenType.Comment;
-                } else if (commentResult.isBlock && commentResult.endPos < text.length) {
-                    currTokenType = TokenType.Word;
-                }
-                continue;
-            }
-
-            pos += nextSeek;
-        }
-
-        if (tokenStartPos !== -1) {
-            lt.tokens.push({
-                type: lastTokenType,
-                text: textline.text.substring(tokenStartPos, pos),
-            });
-        }
-
-        // Post-process: detect `from` keyword and reclassify as From token (JS/TS only)
-        const langId = document.languageId;
-        if (
-            langId === 'javascript' ||
-            langId === 'javascriptreact' ||
-            langId === 'typescript' ||
-            langId === 'typescriptreact'
-        ) {
-            for (const token of lt.tokens) {
-                if (token.type === TokenType.Word && token.text === 'from') {
-                    token.type = TokenType.From;
-                    if (!lt.sgfntTokens.includes(TokenType.From)) {
-                        lt.sgfntTokens.push(TokenType.From);
-                    }
-                }
-            }
-        }
-
-        return lt;
+    public tokenize(
+        document: TextDocumentLike,
+        config: ConfigProvider,
+        line: number,
+        cachedRules?: CompiledLanguageRules,
+    ): LineInfo {
+        const rules = cachedRules ?? compileLanguageRules(resolveEffectiveLanguageId(document, line), config);
+        return tokenizeLine(document.lineAt(line), rules);
     }
 
     public format(range: LineRange, config: ConfigProvider): string[] {
@@ -626,64 +401,6 @@ export class CoreFormatter {
         return result;
     }
 
-    protected isCommentStart(languageId: string, config: ConfigProvider, text: string, pos: number): boolean {
-        const langConfig = this.getLanguageConfig(languageId, config);
-
-        const sortedLineComments = [...langConfig.lineComments].sort((a, b) => b.length - a.length);
-        for (const comment of sortedLineComments) {
-            if (text.substring(pos, pos + comment.length) === comment) {
-                if (comment === '//' && pos > 0 && text.charAt(pos - 1) === ':') {
-                    continue;
-                }
-                return true;
-            }
-        }
-
-        const sortedBlockComments = [...langConfig.blockComments].sort((a, b) => b.start.length - a.start.length);
-        for (const comment of sortedBlockComments) {
-            if (text.substring(pos, pos + comment.start.length) === comment.start) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    protected consumeComment(
-        languageId: string,
-        config: ConfigProvider,
-        text: string,
-        pos: number,
-    ): { endPos: number; isPartial: boolean; isBlock: boolean } {
-        const langConfig = this.getLanguageConfig(languageId, config);
-
-        const sortedLineComments = [...langConfig.lineComments].sort((a, b) => b.length - a.length);
-        for (const comment of sortedLineComments) {
-            if (text.substring(pos, pos + comment.length) === comment) {
-                if (comment === '//' && pos > 0 && text.charAt(pos - 1) === ':') {
-                    continue;
-                }
-                return { endPos: text.length, isPartial: false, isBlock: false };
-            }
-        }
-
-        const sortedBlockComments = [...langConfig.blockComments].sort((a, b) => b.start.length - a.start.length);
-        for (const comment of sortedBlockComments) {
-            if (text.substring(pos, pos + comment.start.length) === comment.start) {
-                let searchPos = pos + comment.start.length;
-                while (searchPos < text.length) {
-                    if (text.substring(searchPos, searchPos + comment.end.length) === comment.end) {
-                        return { endPos: searchPos + comment.end.length - 1, isPartial: false, isBlock: true };
-                    }
-                    searchPos++;
-                }
-                return { endPos: text.length, isPartial: true, isBlock: true };
-            }
-        }
-
-        return { endPos: pos, isPartial: false, isBlock: false };
-    }
-
     protected hasPartialToken(info: LineInfo): boolean {
         for (let j = info.tokens.length - 1; j >= 0; --j) {
             const lastT = info.tokens[j];
@@ -735,7 +452,9 @@ export class CoreFormatter {
         anchor: number,
         importantIndent: boolean,
     ): LineRange {
-        const anchorToken = this.tokenize(document, config, anchor);
+        const effectiveLang = resolveEffectiveLanguageId(document, anchor);
+        const compiledRules = compileLanguageRules(effectiveLang, config);
+        const anchorToken = this.tokenize(document, config, anchor, compiledRules);
         const range: LineRange = { anchor, infos: [anchorToken] };
 
         let tokenTypes = anchorToken.sgfntTokens;
@@ -750,7 +469,10 @@ export class CoreFormatter {
 
         let i = anchor - 1;
         while (i >= start) {
-            const token = this.tokenize(document, config, i);
+            if (document.languageId === 'markdown' && resolveEffectiveLanguageId(document, i) !== effectiveLang) {
+                break;
+            }
+            const token = this.tokenize(document, config, i, compiledRules);
 
             if (this.hasPartialToken(token)) {
                 break;
@@ -772,7 +494,10 @@ export class CoreFormatter {
 
         i = anchor + 1;
         while (i <= end) {
-            const token = this.tokenize(document, config, i);
+            if (document.languageId === 'markdown' && resolveEffectiveLanguageId(document, i) !== effectiveLang) {
+                break;
+            }
+            const token = this.tokenize(document, config, i, compiledRules);
 
             const tt = this.arrayAnd(tokenTypes, token.sgfntTokens);
             if (tt.length === 0) {

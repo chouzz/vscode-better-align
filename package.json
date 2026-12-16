@@ -121,6 +121,26 @@
                   "required": ["start", "end"]
                 },
                 "description": "Array of block comment definitions (e.g., [{'start': '/*', 'end': '*/'}])"
+              },
+              "operators": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": ["Assignment", "Colon", "Arrow", "From", "Word"]
+                    },
+                    "wordBoundary": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["text", "type"]
+                },
+                "description": "Optional language-specific operator overrides (e.g., [{'text': '<=', 'type': 'Assignment'}])"
               }
             }
           }

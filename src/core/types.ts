@@ -29,9 +29,16 @@ export interface BlockComment {
     end: string;
 }
 
+export interface OperatorRule {
+    text: string;
+    type: TokenType;
+    wordBoundary?: boolean;
+}
+
 export interface LanguageSyntaxConfig {
     lineComments: string[];
     blockComments: BlockComment[];
+    operators?: OperatorRule[];
 }
 
 export interface TextLineLike {
