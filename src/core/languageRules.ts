@@ -62,14 +62,8 @@ const LATEX_OPERATORS: readonly OperatorRule[] = [
 ];
 
 const MARKUP_OPERATORS: readonly OperatorRule[] = [
-    // Avoid splitting colons in HTML/XML/XAML markup
+    // Avoid splitting colons in XML/XAML markup
     { text: ':', type: TokenType.Word },
-];
-
-const HTML_OPERATORS: readonly OperatorRule[] = [
-    // Avoid mangling HTML attributes (e.g. <input type="text">) on default align (#79)
-    { text: ':', type: TokenType.Word },
-    { text: '=', type: TokenType.Word },
 ];
 
 const URL_WORD_PATTERN = /[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'`<>()[\]{}]+/y;
@@ -97,7 +91,7 @@ export const DEFAULT_LANGUAGE_CONFIGS: { [languageId: string]: LanguageSyntaxCon
     gdscript: { lineComments: ['#'], blockComments: [] },
     go: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
     haskell: { lineComments: ['--'], blockComments: [{ start: '{-', end: '-}' }] },
-    html: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }], operators: [...HTML_OPERATORS] },
+    html: { lineComments: [], blockComments: [{ start: '<!--', end: '-->' }] },
     ini: { lineComments: ['#', ';'], blockComments: [] },
     java: { lineComments: ['//'], blockComments: [{ start: '/*', end: '*/' }] },
     javascript: {

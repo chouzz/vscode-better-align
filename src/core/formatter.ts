@@ -221,6 +221,9 @@ export class CoreFormatter {
                         count = -count;
                         break;
                     }
+                    if (token.type === TokenType.Block) {
+                        continue;
+                    }
                     if (token.type !== TokenType.Whitespace) {
                         ++count;
                     }

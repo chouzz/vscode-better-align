@@ -84,4 +84,16 @@ describe('Configurable Heuristics Unit Tests', () => {
             '$longer = longer_col1, col2',
         ]);
     });
+
+    it('does not split bracketed expressions when mixed with two-word declarations', () => {
+        const input = [
+            'const a = 1;',
+            'arr[0] = 2;',
+        ];
+        const actual = alignLines(input, 0, 'javascript');
+        assert.deepStrictEqual(actual, [
+            'const a      = 1;',
+            '      arr[0] = 2;',
+        ]);
+    });
 });
