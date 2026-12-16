@@ -8,6 +8,7 @@ import {
     TextDocumentLike,
     TokenType,
 } from './types';
+import { displayWidth } from './width';
 
 const REG_WS = /\s/;
 const BRACKET_PAIR: Record<string, string> = {
@@ -408,7 +409,7 @@ export class CoreFormatter {
             }
 
             if (count < -1) {
-                firstWordLength = Math.max(firstWordLength, info.tokens[0].text.length);
+                firstWordLength = Math.max(firstWordLength, displayWidth(info.tokens[0].text));
             }
         }
 
@@ -439,10 +440,11 @@ export class CoreFormatter {
                     } else if (info.tokens[0].type === TokenType.CommaAsWord) {
                         info.tokens.splice(1, 0, oneSpace);
                     }
-                    if (info.tokens[0].text.length !== firstWordLength) {
+                    const firstTokenWidth = displayWidth(info.tokens[0].text);
+                    if (firstTokenWidth !== firstWordLength) {
                         const ws = {
                             type: TokenType.Insertion,
-                            text: whitespace(firstWordLength - info.tokens[0].text.length),
+                            text: whitespace(firstWordLength - firstTokenWidth),
                         };
                         if (info.tokens[0].type === TokenType.CommaAsWord) {
                             info.tokens.unshift(ws);
@@ -512,7 +514,7 @@ export class CoreFormatter {
                 for (; i < end; ++i) {
                     const token = info.tokens[i];
                     if (token.type === info.sgfntTokenType || (token.type === TokenType.Comma && i !== 0)) {
-                        operatorSize = Math.max(operatorSize, token.text.length);
+                        operatorSize = Math.max(operatorSize, displayWidth(token.text));
                         break;
                     } else {
                         res += token.text;
@@ -521,7 +523,7 @@ export class CoreFormatter {
 
                 result[l] = res;
                 if (i < end) {
-                    resultSize = Math.max(resultSize, res.length);
+                    resultSize = Math.max(resultSize, displayWidth(res));
                 }
 
                 if (i === end) {
@@ -544,17 +546,19 @@ export class CoreFormatter {
                 let res = result[l];
 
                 let op = info.tokens[i].text;
-                if (op.length < operatorSize) {
+                const opWidth = displayWidth(op);
+                if (opWidth < operatorSize) {
                     if (configOP === 'right') {
-                        op = whitespace(operatorSize - op.length) + op;
+                        op = whitespace(operatorSize - opWidth) + op;
                     } else {
-                        op = op + whitespace(operatorSize - op.length);
+                        op = op + whitespace(operatorSize - opWidth);
                     }
                 }
 
                 let padding = '';
-                if (resultSize > res.length) {
-                    padding = whitespace(resultSize - res.length);
+                const resWidth = displayWidth(res);
+                if (resultSize > resWidth) {
+                    padding = whitespace(resultSize - resWidth);
                 }
 
                 if (info.tokens[i].type === TokenType.Comma) {
@@ -607,13 +611,14 @@ export class CoreFormatter {
         } else {
             resultSize = 0;
             for (const res of result) {
-                resultSize = Math.max(res.length, resultSize);
+                resultSize = Math.max(displayWidth(res), resultSize);
             }
             for (let l = 0; l < rangeSize; ++l) {
                 const info = range.infos[l];
                 if (info.tokens.length) {
                     const res = result[l];
-                    result[l] = res + whitespace(resultSize - res.length + configComment) + info.tokens.pop()?.text;
+                    result[l] =
+                        res + whitespace(resultSize - displayWidth(res) + configComment) + info.tokens.pop()?.text;
                 }
             }
         }
