@@ -17,7 +17,7 @@ import {
     TextDocumentLike,
     TokenType,
 } from './types';
-import { displayWidth } from './width';
+import { displayWidth, snapToTabStop } from './width';
 
 export { DEFAULT_LANGUAGE_CONFIGS, FALLBACK_CONFIG };
 
@@ -273,6 +273,9 @@ export class CoreFormatter {
         // 3. Align
         const configOP = config.get<string>('operatorPadding', 'right');
         const configWS = config.get<Record<string, any>>('surroundSpace', DEFAULT_SURROUND_SPACE);
+        const alignToTabStop = config.get<boolean>('alignToTabStop', false);
+        const tabSize = config.get<number>('tabSize', 4);
+        const commentColumn = config.get<number>('commentColumn', 0);
         const stt = TokenType[range.infos[0].sgfntTokenType].toLowerCase();
         const configSTT = configWS[stt] || DEFAULT_SURROUND_SPACE[stt];
         const configComment = configWS['comment'] ?? DEFAULT_SURROUND_SPACE['comment'];
@@ -323,7 +326,7 @@ export class CoreFormatter {
 
                 result[l] = res;
                 if (i < end) {
-                    resultSize = Math.max(resultSize, displayWidth(res));
+                    resultSize = Math.max(resultSize, displayWidth(res, tabSize));
                 }
 
                 if (i === end) {
@@ -346,7 +349,7 @@ export class CoreFormatter {
                 let res = result[l];
 
                 const rawOp = info.tokens[i].text;
-                const opWidth = displayWidth(rawOp);
+                const opWidth = displayWidth(rawOp, tabSize);
                 let op = rawOp;
                 if (opWidth < operatorSize) {
                     if (configOP === 'right') {
@@ -356,8 +359,8 @@ export class CoreFormatter {
                     }
                 }
 
+                const resWidth = displayWidth(res, tabSize);
                 let padding = '';
-                const resWidth = displayWidth(res);
                 if (resultSize > resWidth) {
                     padding = whitespace(resultSize - resWidth);
                 }
@@ -390,7 +393,10 @@ export class CoreFormatter {
                             }
                         }
                     } else {
-                        res = res + padding + whitespace(configSTT[0]) + op;
+                        const targetOpCol = alignToTabStop
+                            ? snapToTabStop(resultSize + configSTT[0], tabSize)
+                            : resultSize + configSTT[0];
+                        res = res + whitespace(targetOpCol - resWidth) + op;
                     }
                     if (configSTT[1] > 0) {
                         res += whitespace(configSTT[1]);
@@ -413,14 +419,20 @@ export class CoreFormatter {
         } else {
             resultSize = 0;
             for (const res of result) {
-                resultSize = Math.max(displayWidth(res), resultSize);
+                resultSize = Math.max(displayWidth(res, tabSize), resultSize);
+            }
+            let targetCommentCol = Math.max(resultSize + configComment, commentColumn > 0 ? commentColumn : 0);
+            if (alignToTabStop) {
+                targetCommentCol = snapToTabStop(targetCommentCol, tabSize);
             }
             for (let l = 0; l < rangeSize; ++l) {
                 const info = range.infos[l];
                 if (info.tokens.length) {
                     const res = result[l];
                     result[l] =
-                        res + whitespace(resultSize - displayWidth(res) + configComment) + info.tokens.pop()?.text;
+                        res +
+                        whitespace(targetCommentCol - displayWidth(res, tabSize)) +
+                        info.tokens.pop()?.text;
                 }
             }
         }

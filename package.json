@@ -112,6 +112,22 @@
           "default": false,
           "description": "Also align inline commas as secondary alignment columns when aligning operators."
         },
+        "betterAlign.alignToTabStop": {
+          "type": "boolean",
+          "default": false,
+          "description": "Snap aligned operators and trailing comments to the nearest tab stop column (multiples of editor.tabSize)."
+        },
+        "betterAlign.commentColumn": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Minimum 0-based column at which to align trailing comments (e.g., 80). Set to 0 to align relative to the longest line."
+        },
+        "betterAlign.alignCommentToRuler": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true and betterAlign.commentColumn is 0, align trailing comments to the first column configured in editor.rulers."
+        },
         "betterAlign.languageConfigs": {
           "type": "object",
           "default": {},

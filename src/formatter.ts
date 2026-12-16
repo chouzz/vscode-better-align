@@ -130,6 +130,10 @@ export class Formatter {
     protected getConfig(): ConfigProvider {
         const defaultConfig = vscode.workspace.getConfiguration('betterAlign');
         let langConfig: Record<string, any> | null = null;
+        const editorTabSize =
+            typeof this.editor?.options?.tabSize === 'number' && this.editor.options.tabSize > 0
+                ? this.editor.options.tabSize
+                : 4;
 
         try {
             langConfig = vscode.workspace.getConfiguration().get(`[${this.editor.document.languageId}]`) as any;
@@ -137,16 +141,47 @@ export class Formatter {
             langConfig = null;
         }
 
+        const resolveRulerColumn = (): number => {
+            try {
+                const rulers = vscode.workspace.getConfiguration('editor').get<Array<number | { column: number }>>('rulers', []);
+                if (Array.isArray(rulers) && rulers.length > 0) {
+                    const first = rulers[0];
+                    if (typeof first === 'number' && first > 0) {
+                        return first;
+                    }
+                    if (first && typeof first === 'object' && typeof first.column === 'number' && first.column > 0) {
+                        return first.column;
+                    }
+                }
+            } catch {
+                // ignore
+            }
+            return 0;
+        };
+
         return {
             get<T>(key: string, defaultValue?: T): T {
-                if (langConfig) {
-                    const langKey = 'betterAlign.' + key;
-                    if (Object.prototype.hasOwnProperty.call(langConfig, langKey)) {
-                        return langConfig[langKey] as T;
+                if (key === 'tabSize') {
+                    return editorTabSize as unknown as T;
+                }
+                let value: any;
+                if (langConfig && Object.prototype.hasOwnProperty.call(langConfig, 'betterAlign.' + key)) {
+                    value = langConfig['betterAlign.' + key];
+                } else {
+                    value = defaultConfig.get(key, defaultValue);
+                }
+
+                if (key === 'commentColumn' && (!value || value <= 0)) {
+                    const useRuler =
+                        langConfig && Object.prototype.hasOwnProperty.call(langConfig, 'betterAlign.alignCommentToRuler')
+                            ? Boolean(langConfig['betterAlign.alignCommentToRuler'])
+                            : Boolean(defaultConfig.get('alignCommentToRuler', false));
+                    if (useRuler) {
+                        return resolveRulerColumn() as unknown as T;
                     }
                 }
 
-                return defaultConfig.get(key, defaultValue) as T;
+                return value as T;
             },
         };
     }
