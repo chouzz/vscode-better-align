@@ -166,29 +166,48 @@ export class CoreFormatter {
             return range.infos.map((info) => indentation + info.tokens[0].text);
         }
 
+        const alignFirstWord = config.get<boolean>('alignFirstWord', true);
+        const alignComma = config.get<boolean>('alignComma', false);
+
         // 1. Special treatment for Word-Word-Operator (e.g. var abc = )
+        // Only apply when enabled and when the left-hand side is a simple 1-or-2-word declaration
+        // (no inline commas like tuple unpacking, and no 3+ word expressions).
+        let canAlignFirstWord = alignFirstWord;
         let firstWordLength = 0;
-        for (const info of range.infos) {
-            let count = 0;
-            for (const token of info.tokens) {
-                if (token.type === info.sgfntTokenType) {
-                    count = -count;
+        if (canAlignFirstWord) {
+            for (const info of range.infos) {
+                let count = 0;
+                for (const token of info.tokens) {
+                    if (token.type === info.sgfntTokenType) {
+                        count = -count;
+                        break;
+                    }
+                    if (token.type === TokenType.Comma) {
+                        canAlignFirstWord = false;
+                        break;
+                    }
+                    if (token.type === TokenType.Block) {
+                        continue;
+                    }
+                    if (token.type !== TokenType.Whitespace) {
+                        ++count;
+                    }
+                }
+                if (!canAlignFirstWord) {
                     break;
                 }
-                if (token.type === TokenType.Block) {
-                    continue;
+                if (count < -2) {
+                    // 3+ words before operator (e.g. `constexpr auto NaN = ...`): skip first-word alignment
+                    canAlignFirstWord = false;
+                    break;
                 }
-                if (token.type !== TokenType.Whitespace) {
-                    ++count;
+                if (count === -2) {
+                    firstWordLength = Math.max(firstWordLength, displayWidth(info.tokens[0].text));
                 }
-            }
-
-            if (count < -1) {
-                firstWordLength = Math.max(firstWordLength, displayWidth(info.tokens[0].text));
             }
         }
 
-        if (firstWordLength > 0) {
+        if (canAlignFirstWord && firstWordLength > 0) {
             const wordSpace = {
                 type: TokenType.Insertion,
                 text: whitespace(firstWordLength + 1),
@@ -235,7 +254,10 @@ export class CoreFormatter {
         for (const info of range.infos) {
             let i = 1;
             while (i < info.tokens.length) {
-                if (info.tokens[i].type === info.sgfntTokenType || info.tokens[i].type === TokenType.Comma) {
+                if (
+                    info.tokens[i].type === info.sgfntTokenType ||
+                    (alignComma && info.tokens[i].type === TokenType.Comma)
+                ) {
                     if (info.tokens[i - 1].type === TokenType.Whitespace) {
                         info.tokens.splice(i - 1, 1);
                         --i;
@@ -288,7 +310,10 @@ export class CoreFormatter {
 
                 for (; i < end; ++i) {
                     const token = info.tokens[i];
-                    if (token.type === info.sgfntTokenType || (token.type === TokenType.Comma && i !== 0)) {
+                    if (
+                        token.type === info.sgfntTokenType ||
+                        (alignComma && token.type === TokenType.Comma && i !== 0)
+                    ) {
                         operatorSize = Math.max(operatorSize, displayWidth(token.text));
                         break;
                     } else {
@@ -320,8 +345,9 @@ export class CoreFormatter {
                 const info = range.infos[l];
                 let res = result[l];
 
-                let op = info.tokens[i].text;
-                const opWidth = displayWidth(op);
+                const rawOp = info.tokens[i].text;
+                const opWidth = displayWidth(rawOp);
+                let op = rawOp;
                 if (opWidth < operatorSize) {
                     if (configOP === 'right') {
                         op = whitespace(operatorSize - opWidth) + op;
@@ -336,7 +362,7 @@ export class CoreFormatter {
                     padding = whitespace(resultSize - resWidth);
                 }
 
-                if (info.tokens[i].type === TokenType.Comma) {
+                if (alignComma && info.tokens[i].type === TokenType.Comma) {
                     res += op;
                     if (i < info.tokens.length - 1) {
                         res += padding + ' ';
@@ -357,9 +383,10 @@ export class CoreFormatter {
                             }
                             res = res.substring(0, z + 1) + padding + res.substring(z + 1) + op;
                         } else {
-                            res = res + op;
+                            // Stick operator directly to left-hand word; place operator-width delta in right padding (#117)
+                            res = res + rawOp;
                             if (i < info.tokens.length - 1) {
-                                res += padding;
+                                res += whitespace(resultSize - resWidth + (operatorSize - opWidth));
                             }
                         }
                     } else {

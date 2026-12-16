@@ -182,9 +182,9 @@ describe('CoreFormatter Unit Test Suite', () => {
     it('should format operator like ?:', () => {
         const actual = alignLines(testcaseLines, 70);
         const expected = [
-            '    click_type : string|number,   // a',
+            '    click_type : string|number,  // a',
             '    page_type ?: string,',
-            '    card_type ?: string,          //c',
+            '    card_type ?: string,         //c',
         ];
         assert.deepStrictEqual(actual, expected);
     });
