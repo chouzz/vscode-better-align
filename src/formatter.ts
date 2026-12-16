@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
+import { computeCommentsOnlyReplacements, computeCustomAlignReplacements } from './core/customAlign';
 import { CoreFormatter } from './core/formatter';
 import {
     ConfigProvider,
     LanguageSyntaxConfig,
     LineInfo,
     LineRange,
+    LineReplacement,
     SelectionLike,
     TextDocumentLike,
 } from './core/types';
@@ -70,6 +72,45 @@ export class Formatter {
             return Promise.resolve(false);
         }
 
+        return editor.edit((editBuilder) => {
+            for (const edit of edits) {
+                editBuilder.replace(edit.location, edit.replaced);
+            }
+        });
+    }
+
+    public processByPattern(editor: vscode.TextEditor, pattern: string): Thenable<boolean> {
+        this.editor = editor;
+        const replacements = computeCustomAlignReplacements(
+            toDocumentLike(editor.document),
+            toSelectionsLike(editor.selections),
+            pattern,
+        );
+        return this._applyReplacements(editor, replacements);
+    }
+
+    public processCommentsOnly(editor: vscode.TextEditor): Thenable<boolean> {
+        this.editor = editor;
+        const replacements = computeCommentsOnlyReplacements(
+            toDocumentLike(editor.document),
+            toSelectionsLike(editor.selections),
+            this.getConfig(),
+        );
+        return this._applyReplacements(editor, replacements);
+    }
+
+    private _applyReplacements(editor: vscode.TextEditor, replacements: LineReplacement[]): Thenable<boolean> {
+        const edits: Array<{ location: vscode.Range; replaced: string }> = [];
+        for (const rep of replacements) {
+            const location = new vscode.Range(rep.startLine, 0, rep.endLine, rep.endChar);
+            if (editor.document.getText(location) === rep.text) {
+                continue;
+            }
+            edits.push({ location, replaced: rep.text });
+        }
+        if (edits.length === 0) {
+            return Promise.resolve(false);
+        }
         return editor.edit((editBuilder) => {
             for (const edit of edits) {
                 editBuilder.replace(edit.location, edit.replaced);
