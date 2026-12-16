@@ -30,7 +30,9 @@
   ],
   "activationEvents": [
     "onStartupFinished",
-    "onCommand:vscode-better-align.align"
+    "onCommand:vscode-better-align.align",
+    "onCommand:vscode-better-align.alignBy",
+    "onCommand:vscode-better-align.alignComments"
   ],
   "main": "./dist/extension.js",
   "browser": "./dist/web/extension.js",
@@ -39,6 +41,14 @@
       {
         "command": "vscode-better-align.align",
         "title": "Align"
+      },
+      {
+        "command": "vscode-better-align.alignBy",
+        "title": "Align by Character / Pattern"
+      },
+      {
+        "command": "vscode-better-align.alignComments",
+        "title": "Align Comments Only"
       }
     ],
     "configuration": {

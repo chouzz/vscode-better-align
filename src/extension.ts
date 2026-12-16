@@ -14,14 +14,15 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.workspace.getConfiguration('betterAlign').get<boolean>('alignAfterTypeEnter'),
     );
     let isAligning = false;
+    let lastPattern = '';
 
-    const runAlign = async (editor: vscode.TextEditor): Promise<void> => {
+    const runWithGuard = async (task: () => Thenable<boolean>): Promise<void> => {
         if (isAligning) {
             return;
         }
         isAligning = true;
         try {
-            await formatter.process(editor);
+            await task();
         } finally {
             isAligning = false;
         }
@@ -29,7 +30,22 @@ export function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(
         vscode.commands.registerTextEditorCommand('vscode-better-align.align', (editor) => {
-            void runAlign(editor);
+            void runWithGuard(() => formatter.process(editor));
+        }),
+        vscode.commands.registerTextEditorCommand('vscode-better-align.alignBy', async (editor) => {
+            const pattern = await vscode.window.showInputBox({
+                prompt: 'Enter a character, word, or /regex/ to align by (e.g. ",", "->", "#", "/\\s+(?=\\w+=)/")',
+                value: lastPattern,
+                placeHolder: ', or -> or /regex/',
+            });
+            if (!pattern) {
+                return;
+            }
+            lastPattern = pattern;
+            await runWithGuard(() => formatter.processByPattern(editor, pattern));
+        }),
+        vscode.commands.registerTextEditorCommand('vscode-better-align.alignComments', (editor) => {
+            void runWithGuard(() => formatter.processCommentsOnly(editor));
         }),
         vscode.workspace.onDidChangeTextDocument((e) => {
             const editor = vscode.window.activeTextEditor;
@@ -40,7 +56,7 @@ export function activate(context: vscode.ExtensionContext) {
                 contentChanges: e.contentChanges,
             });
             if (shouldAlign && editor) {
-                void runAlign(editor);
+                void runWithGuard(() => formatter.process(editor));
             }
         }),
         vscode.workspace.onDidChangeConfiguration((e) => {
